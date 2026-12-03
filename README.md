@@ -1,3 +1,3 @@
 # GBar 
 
-This is simple bar for my desktop
+Simple bar for my desktop

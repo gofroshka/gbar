@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use chrono::Local;
 use iced::{
-    Element, Subscription, Task, time,
+    Element, Font, Subscription, Task, time,
     widget::{center, text},
     window,
 };
@@ -16,6 +16,7 @@ use iced_exwlshell::{
 pub fn main() -> Result<(), iced_exwlshell::Error> {
     iced_exwlshell::daemon(boot, namespace, update, view)
         .subscription(time_subscription)
+        .default_font(Font::with_name("JetBrains Mono"))
         .wl_settings(ExWlSettings {
             layer_settings: LayerShellSettings {
                 size: LayerSize::fill_width(30),
