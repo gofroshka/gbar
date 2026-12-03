@@ -1,0 +1,14 @@
+[Unit]
+Description=GBar
+PartOf=graphical-session.target
+After=graphical-session.target
+Requisite=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/gbar
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=graphical-session.target
+
