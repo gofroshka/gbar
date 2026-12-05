@@ -1,11 +1,13 @@
 use std::time::Duration;
 
+mod niri;
+
 use chrono::Local;
 use iced::{
-    Element, Font, Subscription, Task, Theme, color,
+    Element, Font, Length, Subscription, Task, Theme, color,
     theme::Palette,
     time,
-    widget::{center, text},
+    widget::{center, row, space, stack, text},
     window,
 };
 use iced_exwlshell::{
@@ -17,7 +19,7 @@ use iced_exwlshell::{
 
 pub fn main() -> Result<(), iced_exwlshell::Error> {
     iced_exwlshell::daemon(boot, namespace, update, view)
-        .subscription(time_subscription)
+        .subscription(subscription)
         .default_font(Font::with_name("JetBrains Mono"))
         .theme(theme)
         .wl_settings(ExWlSettings {
@@ -37,14 +39,19 @@ pub fn main() -> Result<(), iced_exwlshell::Error> {
 #[derive(Debug, Clone)]
 enum Message {
     Tick,
+    Niri(niri::Message),
 }
 
 struct BarState {
     now: chrono::DateTime<Local>,
+    workspaces: niri::Workspaces,
 }
 
-fn time_subscription(_state: &BarState) -> Subscription<Message> {
-    time::every(Duration::from_millis(250)).map(|_| Message::Tick)
+fn subscription(state: &BarState) -> Subscription<Message> {
+    Subscription::batch([
+        time::every(Duration::from_millis(250)).map(|_| Message::Tick),
+        state.workspaces.subscription().map(Message::Niri),
+    ])
 }
 
 fn theme(_state: &BarState, _window: window::Id) -> Theme {
@@ -70,18 +77,32 @@ fn boot() -> (BarState, Task<Message>) {
     (
         BarState {
             now: chrono::Local::now(),
+            workspaces: niri::Workspaces::default(),
         },
         open.discard(),
     )
 }
-
 fn update(state: &mut BarState, message: Message) -> Task<Message> {
-    if let Message::Tick = message {
-        state.now = chrono::Local::now()
+    match message {
+        Message::Tick => {
+            state.now = chrono::Local::now();
+            Task::none()
+        }
+        Message::Niri(msg) => state.workspaces.update(msg).map(Message::Niri),
+        _ => Task::none(),
     }
-    Task::none()
 }
 
 fn view(state: &BarState, _id: window::Id) -> Element<'_, Message> {
-    center(text(state.now.format("%h %d - %H:%M").to_string())).into()
+    let edges = row![
+        state.workspaces.view().map(Message::Niri),
+        space::horizontal(),
+        text("VOL".to_string())
+    ];
+
+    let center_items = center(text(state.now.format("%b %d - %H:%M").to_string()));
+
+    center(stack![edges, center_items].width(Length::Fill))
+        .padding([0, 10])
+        .into()
 }
