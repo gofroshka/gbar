@@ -3,8 +3,10 @@ use iced::widget::{button, row, text};
 use iced::{Element, Subscription, Task, stream};
 use niri_ipc::socket::SOCKET_PATH_ENV;
 use niri_ipc::{Action, Event, Request, Workspace, WorkspaceReferenceArg};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::UnixStream;
+
+use smol::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use smol::net::unix::UnixStream;
+use smol::stream::StreamExt;
 
 #[derive(Default)]
 pub struct Workspaces {
@@ -87,7 +89,7 @@ fn niri_event_stream() -> impl iced::futures::Stream<Item = Message> {
                 return;
             };
 
-            let (reader, mut writer) = stream.into_split();
+            let mut writer = stream.clone();
 
             let mut req = serde_json::to_string(&Request::EventStream).unwrap();
             req.push('\n');
@@ -95,10 +97,10 @@ fn niri_event_stream() -> impl iced::futures::Stream<Item = Message> {
                 return;
             }
 
-            let mut lines = BufReader::new(reader).lines();
-            let _ = lines.next_line().await;
+            let mut lines = BufReader::new(stream).lines();
+            let _ = lines.next().await;
 
-            while let Ok(Some(line)) = lines.next_line().await {
+            while let Some(Ok(line)) = lines.next().await {
                 let Ok(event) = serde_json::from_str::<Event>(&line) else {
                     continue;
                 };

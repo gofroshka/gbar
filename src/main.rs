@@ -18,6 +18,10 @@ use iced_exwlshell::{
 };
 
 pub fn main() -> Result<(), iced_exwlshell::Error> {
+    unsafe {
+        std::env::set_var("SMOL_THREADS", "1");
+    }
+
     iced_exwlshell::daemon(boot, namespace, update, view)
         .subscription(subscription)
         .default_font(Font::with_name("JetBrains Mono"))
