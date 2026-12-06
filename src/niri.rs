@@ -82,10 +82,7 @@ fn niri_event_stream() -> impl iced::futures::Stream<Item = Message> {
     stream::channel(
         32,
         |mut output: iced::futures::channel::mpsc::Sender<Message>| async move {
-            let Ok(socket_path) = std::env::var(SOCKET_PATH_ENV) else {
-                return;
-            };
-            let Ok(stream) = UnixStream::connect(socket_path).await else {
+            let Some(stream) = niri_stream().await else {
                 return;
             };
 
@@ -122,10 +119,7 @@ fn niri_event_stream() -> impl iced::futures::Stream<Item = Message> {
 }
 
 async fn focus_workspace(idx: u8) {
-    let Ok(socket_path) = std::env::var(SOCKET_PATH_ENV) else {
-        return;
-    };
-    let Ok(mut stream) = UnixStream::connect(socket_path).await else {
+    let Some(mut stream) = niri_stream().await else {
         return;
     };
 
@@ -137,4 +131,9 @@ async fn focus_workspace(idx: u8) {
         payload.push('\n');
         let _ = stream.write_all(payload.as_bytes()).await;
     }
+}
+
+async fn niri_stream() -> Option<UnixStream> {
+    let socket_path = std::env::var(SOCKET_PATH_ENV).ok()?;
+    UnixStream::connect(socket_path).await.ok()
 }
