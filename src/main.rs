@@ -4,11 +4,13 @@ mod niri;
 
 use chrono::{Local, Timelike};
 use iced::{
-    Element, Font, Length, Subscription, Task, Theme, color,
+    Alignment, Element, Font,
+    Length::{self},
+    Subscription, Task, Theme, color,
     futures::SinkExt,
     stream,
     theme::Palette,
-    widget::{center, row, space, stack, text},
+    widget::{center, container, row, space, stack, text},
     window,
 };
 use iced_exwlshell::{
@@ -126,7 +128,9 @@ fn view(state: &BarState, _id: window::Id) -> Element<'_, Message> {
 
     let center_items = center(text(state.now.format("%b %d - %H:%M").to_string()));
 
-    center(stack![center_items, edges].width(Length::Fill))
+    container(stack![edges, center_items].width(Length::Fill))
+        .height(Length::Fill)
         .padding([0, 10])
+        .align_y(Alignment::Center)
         .into()
 }
