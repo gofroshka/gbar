@@ -2,11 +2,12 @@ use std::time::Duration;
 
 mod niri;
 
-use chrono::Local;
+use chrono::{Local, Timelike};
 use iced::{
     Element, Font, Length, Subscription, Task, Theme, color,
+    futures::SinkExt,
+    stream,
     theme::Palette,
-    time,
     widget::{center, row, space, stack, text},
     window,
 };
@@ -51,9 +52,28 @@ struct BarState {
     workspaces: niri::Workspaces,
 }
 
+fn minute_clock_stream() -> impl iced::futures::Stream<Item = Message> {
+    stream::channel(
+        1,
+        |mut output: iced::futures::channel::mpsc::Sender<Message>| async move {
+            loop {
+                let now = Local::now();
+                let secs_left = 59 - now.second() as u64;
+                let nanos_left = 1_000_000_000 - now.nanosecond() as u64;
+                let sleep_duration =
+                    Duration::from_secs(secs_left) + Duration::from_nanos(nanos_left);
+
+                smol::Timer::after(sleep_duration).await;
+
+                let _ = output.send(Message::Tick).await;
+            }
+        },
+    )
+}
+
 fn subscription(state: &BarState) -> Subscription<Message> {
     Subscription::batch([
-        time::every(Duration::from_millis(250)).map(|_| Message::Tick),
+        Subscription::run(minute_clock_stream),
         state.workspaces.subscription().map(Message::Niri),
     ])
 }
@@ -106,7 +126,7 @@ fn view(state: &BarState, _id: window::Id) -> Element<'_, Message> {
 
     let center_items = center(text(state.now.format("%b %d - %H:%M").to_string()));
 
-    center(stack![edges, center_items].width(Length::Fill))
+    center(stack![center_items, edges].width(Length::Fill))
         .padding([0, 10])
         .into()
 }
