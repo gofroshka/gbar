@@ -1,14 +1,10 @@
-use std::time::Duration;
-
+mod clock;
 mod niri;
 
-use chrono::{Local, Timelike};
 use iced::{
     Alignment, Element, Font,
     Length::{self},
     Subscription, Task, Theme, color,
-    futures::SinkExt,
-    stream,
     theme::Palette,
     widget::{center, container, row, space, stack, text},
     window,
@@ -45,37 +41,18 @@ pub fn main() -> Result<(), iced_exwlshell::Error> {
 #[to_exwlshell_message]
 #[derive(Debug, Clone)]
 enum Message {
-    Tick,
+    Clock(clock::Message),
     Niri(niri::Message),
 }
 
 struct BarState {
-    now: chrono::DateTime<Local>,
+    clock: clock::Clock,
     workspaces: niri::Workspaces,
-}
-
-fn minute_clock_stream() -> impl iced::futures::Stream<Item = Message> {
-    stream::channel(
-        1,
-        |mut output: iced::futures::channel::mpsc::Sender<Message>| async move {
-            loop {
-                let now = Local::now();
-                let secs_left = 59 - now.second() as u64;
-                let nanos_left = 1_000_000_000 - now.nanosecond() as u64;
-                let sleep_duration =
-                    Duration::from_secs(secs_left) + Duration::from_nanos(nanos_left);
-
-                smol::Timer::after(sleep_duration).await;
-
-                let _ = output.send(Message::Tick).await;
-            }
-        },
-    )
 }
 
 fn subscription(state: &BarState) -> Subscription<Message> {
     Subscription::batch([
-        Subscription::run(minute_clock_stream),
+        state.clock.subscription().map(Message::Clock),
         state.workspaces.subscription().map(Message::Niri),
     ])
 }
@@ -95,14 +72,14 @@ fn theme(_state: &BarState, _window: window::Id) -> Theme {
 }
 
 fn namespace() -> String {
-    String::from("my-bar")
+    String::from("gbar")
 }
 
 fn boot() -> (BarState, Task<Message>) {
     let (_id, open) = window::open(window::Settings::default());
     (
         BarState {
-            now: chrono::Local::now(),
+            clock: clock::Clock::default(),
             workspaces: niri::Workspaces::default(),
         },
         open.discard(),
@@ -110,10 +87,7 @@ fn boot() -> (BarState, Task<Message>) {
 }
 fn update(state: &mut BarState, message: Message) -> Task<Message> {
     match message {
-        Message::Tick => {
-            state.now = chrono::Local::now();
-            Task::none()
-        }
+        Message::Clock(msg) => state.clock.update(msg).map(Message::Clock),
         Message::Niri(msg) => state.workspaces.update(msg).map(Message::Niri),
         _ => Task::none(),
     }
@@ -126,7 +100,7 @@ fn view(state: &BarState, _id: window::Id) -> Element<'_, Message> {
         text("VOL".to_string())
     ];
 
-    let center_items = center(text(state.now.format("%b %d - %H:%M").to_string()));
+    let center_items = center(state.clock.view().map(Message::Clock));
 
     container(stack![edges, center_items].width(Length::Fill))
         .height(Length::Fill)
