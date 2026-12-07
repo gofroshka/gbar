@@ -44,53 +44,56 @@ fn pipewire_worker() -> impl Stream<Item = Message> {
         |mut output: iced::futures::channel::mpsc::Sender<Message>| async move {
             let (tx, mut rx) = iced::futures::channel::mpsc::unbounded();
 
-            thread::spawn(move || {
-                pipewire::init();
-                let mainloop =
-                    pipewire::main_loop::MainLoopRc::new(None).expect("Failed to create MainLoop");
-                let context = pipewire::context::ContextRc::new(&mainloop, None)
-                    .expect("Failed to create Context");
-                let core = context
-                    .connect_rc(None)
-                    .expect("Failed to connect to PipeWire");
-                let registry = core.get_registry_rc().expect("Failed to get Registry");
+            thread::Builder::new()
+                .name("pw-vol".into())
+                .stack_size(256 * 1024)
+                .spawn(move || {
+                    pipewire::init();
+                    let mainloop = pipewire::main_loop::MainLoopRc::new(None)
+                        .expect("Failed to create MainLoop");
+                    let context = pipewire::context::ContextRc::new(&mainloop, None)
+                        .expect("Failed to create Context");
+                    let core = context
+                        .connect_rc(None)
+                        .expect("Failed to connect to PipeWire");
+                    let registry = core.get_registry_rc().expect("Failed to get Registry");
 
-                let nodes: std::rc::Rc<
-                    std::cell::RefCell<
-                        std::collections::HashMap<
-                            u32,
-                            (pipewire::node::Node, pipewire::node::NodeListener),
+                    let nodes: std::rc::Rc<
+                        std::cell::RefCell<
+                            std::collections::HashMap<
+                                u32,
+                                (pipewire::node::Node, pipewire::node::NodeListener),
+                            >,
                         >,
-                    >,
-                > = std::rc::Rc::new(std::cell::RefCell::new(std::collections::HashMap::new()));
-                let nodes_clone = nodes.clone();
-                let registry = std::rc::Rc::new(registry);
-                let registry_weak = std::rc::Rc::downgrade(&registry);
+                    > = std::rc::Rc::new(std::cell::RefCell::new(std::collections::HashMap::new()));
+                    let nodes_clone = nodes.clone();
+                    let registry = std::rc::Rc::new(registry);
+                    let registry_weak = std::rc::Rc::downgrade(&registry);
 
-                let _registry_listener = registry
-                    .add_listener_local()
-                    .global(move |global| {
-                        if global.type_ != pipewire::types::ObjectType::Node {
-                            return;
-                        }
-                        let Some(props) = global.props else { return };
-                        if props.get("media.class") != Some("Audio/Sink") {
-                            return;
-                        }
-                        let Some(reg) = registry_weak.upgrade() else {
-                            return;
-                        };
+                    let _registry_listener = registry
+                        .add_listener_local()
+                        .global(move |global| {
+                            if global.type_ != pipewire::types::ObjectType::Node {
+                                return;
+                            }
+                            let Some(props) = global.props else { return };
+                            if props.get("media.class") != Some("Audio/Sink") {
+                                return;
+                            }
+                            let Some(reg) = registry_weak.upgrade() else {
+                                return;
+                            };
 
-                        if let Ok(node) = reg.bind::<pipewire::node::Node, _>(global) {
-                            let tx = tx.clone();
-                            let listener = node
-                                .add_listener_local()
-                                .param(move |_seq, id, _index, _next, param| {
-                                    if id != pipewire::spa::param::ParamType::Props {
-                                        return;
-                                    }
-                                    let Some(pod) = param else { return };
-                                    if let Ok((_, pipewire::spa::pod::Value::Object(obj))) =
+                            if let Ok(node) = reg.bind::<pipewire::node::Node, _>(global) {
+                                let tx = tx.clone();
+                                let listener = node
+                                    .add_listener_local()
+                                    .param(move |_seq, id, _index, _next, param| {
+                                        if id != pipewire::spa::param::ParamType::Props {
+                                            return;
+                                        }
+                                        let Some(pod) = param else { return };
+                                        if let Ok((_, pipewire::spa::pod::Value::Object(obj))) =
                         pipewire::spa::pod::deserialize::PodDeserializer::deserialize_any_from(
                             pod.as_bytes(),
                         )
@@ -122,20 +125,21 @@ fn pipewire_worker() -> impl Stream<Item = Message> {
                             let _ = tx.unbounded_send(Message::VolumeChanged { volume, muted });
                         }
                     }
-                                })
-                                .register();
+                                    })
+                                    .register();
 
-                            node.subscribe_params(&[pipewire::spa::param::ParamType::Props]);
-                            nodes_clone.borrow_mut().insert(global.id, (node, listener));
-                        }
-                    })
-                    .global_remove(move |id| {
-                        nodes.borrow_mut().remove(&id);
-                    })
-                    .register();
+                                node.subscribe_params(&[pipewire::spa::param::ParamType::Props]);
+                                nodes_clone.borrow_mut().insert(global.id, (node, listener));
+                            }
+                        })
+                        .global_remove(move |id| {
+                            nodes.borrow_mut().remove(&id);
+                        })
+                        .register();
 
-                mainloop.run();
-            });
+                    mainloop.run();
+                })
+                .expect("Failed to spawn pipewire thread");
 
             while let Some(event) = rx.next().await {
                 if output.send(event).await.is_err() {

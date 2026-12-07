@@ -1,3 +1,4 @@
+mod battery;
 mod clock;
 mod niri;
 mod volume;
@@ -45,6 +46,7 @@ enum Message {
     Clock(clock::Message),
     Niri(niri::Message),
     Volume(volume::Message),
+    Battery(battery::Message),
 }
 
 impl From<volume::Message> for Message {
@@ -57,12 +59,14 @@ struct BarState {
     clock: clock::Clock,
     workspaces: niri::Workspaces,
     volume: volume::Volume,
+    battery: battery::Battery,
 }
 
 fn subscription(state: &BarState) -> Subscription<Message> {
     Subscription::batch([
         state.clock.subscription().map(Message::Clock),
         state.workspaces.subscription().map(Message::Niri),
+        state.battery.subscription().map(Message::Battery),
         state.volume.subscription().map(Message::Volume),
     ])
 }
@@ -89,6 +93,7 @@ fn boot() -> (BarState, Task<Message>) {
     let (_id, open) = window::open(window::Settings::default());
     (
         BarState {
+            battery: battery::Battery::default(),
             clock: clock::Clock::default(),
             workspaces: niri::Workspaces::default(),
             volume: volume::Volume::default(),
@@ -101,6 +106,7 @@ fn update(state: &mut BarState, message: Message) -> Task<Message> {
         Message::Clock(msg) => state.clock.update(msg).map(Message::Clock),
         Message::Niri(msg) => state.workspaces.update(msg).map(Message::Niri),
         Message::Volume(msg) => state.volume.update(msg).map(Message::Volume),
+        Message::Battery(msg) => state.battery.update(msg).map(Message::Battery),
         _ => Task::none(),
     }
 }
@@ -109,7 +115,9 @@ fn view(state: &BarState, _id: window::Id) -> Element<'_, Message> {
     let edges = row![
         state.workspaces.view().map(Message::Niri),
         space::horizontal(),
-        state.volume.view().map(Message::Volume)
+        state.volume.view().map(Message::Volume),
+        " | ",
+        state.battery.view().map(Message::Battery),
     ];
 
     let center_items = center(state.clock.view().map(Message::Clock));
