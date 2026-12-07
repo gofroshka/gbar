@@ -1,4 +1,6 @@
 # GBar 
 Simple bar for my desktop
----
-![gbar](./assets/)
+
+
+----
+![gbar](./assets/bar-pic.png)
