@@ -1,3 +1,4 @@
 # GBar 
 
-Simple bar for my desktop
+## Simple bar for my desktop
+![gbar](./assets/bar-pic.png)
