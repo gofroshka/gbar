@@ -1,12 +1,13 @@
 mod clock;
 mod niri;
+mod volume;
 
 use iced::{
     Alignment, Element, Font,
     Length::{self},
     Subscription, Task, Theme, color,
     theme::Palette,
-    widget::{center, container, row, space, stack, text},
+    widget::{center, container, row, space, stack},
     window,
 };
 use iced_exwlshell::{
@@ -43,17 +44,26 @@ pub fn main() -> Result<(), iced_exwlshell::Error> {
 enum Message {
     Clock(clock::Message),
     Niri(niri::Message),
+    Volume(volume::Message),
+}
+
+impl From<volume::Message> for Message {
+    fn from(v: volume::Message) -> Self {
+        Self::Volume(v)
+    }
 }
 
 struct BarState {
     clock: clock::Clock,
     workspaces: niri::Workspaces,
+    volume: volume::Volume,
 }
 
 fn subscription(state: &BarState) -> Subscription<Message> {
     Subscription::batch([
         state.clock.subscription().map(Message::Clock),
         state.workspaces.subscription().map(Message::Niri),
+        state.volume.subscription().map(Message::Volume),
     ])
 }
 
@@ -81,6 +91,7 @@ fn boot() -> (BarState, Task<Message>) {
         BarState {
             clock: clock::Clock::default(),
             workspaces: niri::Workspaces::default(),
+            volume: volume::Volume::default(),
         },
         open.discard(),
     )
@@ -89,6 +100,7 @@ fn update(state: &mut BarState, message: Message) -> Task<Message> {
     match message {
         Message::Clock(msg) => state.clock.update(msg).map(Message::Clock),
         Message::Niri(msg) => state.workspaces.update(msg).map(Message::Niri),
+        Message::Volume(msg) => state.volume.update(msg).map(Message::Volume),
         _ => Task::none(),
     }
 }
@@ -97,7 +109,7 @@ fn view(state: &BarState, _id: window::Id) -> Element<'_, Message> {
     let edges = row![
         state.workspaces.view().map(Message::Niri),
         space::horizontal(),
-        text("VOL".to_string())
+        state.volume.view().map(Message::Volume)
     ];
 
     let center_items = center(state.clock.view().map(Message::Clock));
